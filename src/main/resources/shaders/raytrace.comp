@@ -1,0 +1,78 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0) buffer OutputImage {
+    vec4 pixels[];
+};
+
+struct Sphere {
+    vec3 center;
+    float radius;
+    vec3 color;
+    float _pad;
+};
+
+layout(set = 0, binding = 1) buffer SceneData {
+    int numSpheres;
+    int _pad1;
+    int _pad2;
+    int _pad3;
+    Sphere spheres[];
+};
+
+float hit_sphere(vec3 center, float radius, vec3 origin, vec3 direction) {
+    vec3 oc = origin - center;
+    float a = dot(direction, direction);
+    float b = 2.0 * dot(oc, direction);
+    float c = dot(oc, oc) - radius * radius;
+    float discriminant = b * b - 4 * a * c;
+    if (discriminant < 0) return -1.0;
+    return (-b - sqrt(discriminant)) / (2.0 * a);
+}
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    uint width = 800;
+    uint height = 600;
+
+    if (x >= width || y >= height) return;
+
+    float u = float(x) / float(width);
+    float v = float(y) / float(height);
+
+    vec3 origin = vec3(0, 0, 0);
+    vec3 direction = normalize(vec3(u * 2.0 - 1.0, v * 2.0 - 1.0, -1.0));
+
+    vec3 color = vec3(0.0);
+    float t_min = 0.001;
+    float t_max = 10000.0;
+
+    float closest_t = t_max;
+    int hit_idx = -1;
+
+    for (int i = 0; i < numSpheres; i++) {
+        float t = hit_sphere(spheres[i].center, spheres[i].radius, origin, direction);
+        if (t > t_min && t < closest_t) {
+            closest_t = t;
+            hit_idx = i;
+        }
+    }
+
+    if (hit_idx != -1) {
+        vec3 p = origin + direction * closest_t;
+        vec3 normal = normalize(p - spheres[hit_idx].center);
+        // Simple diffuse lighting
+        vec3 lightDir = normalize(vec3(1.0, 1.0, 1.0));
+        float diff = max(dot(normal, lightDir), 0.0);
+        float ambient = 0.2;
+        color = spheres[hit_idx].color * (ambient + diff * 0.8);
+    } else {
+        // Sky gradient
+        float t = 0.5 * (direction.y + 1.0);
+        color = mix(vec3(1.0, 1.0, 1.0), vec3(0.5, 0.7, 1.0), t);
+    }
+
+    pixels[y * width + x] = vec4(color, 1.0);
+}

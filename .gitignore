@@ -1,0 +1,13 @@
+*.log
+opencode.json
+
+# Scala / sbt
+target/
+project/target/
+.idea/
+*.class
+*.scala-runtime
+.bsp/
+.metals/
+.sbt-plugins
+.sbt-server
